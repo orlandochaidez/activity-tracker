@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tracker">
+<title>Activity Tracker</title>
+<style>
+:root{
+  --bg:#0f1115;--card:#171a21;--line:#262a33;--text:#e8eaef;--mute:#8a909c;
+  --accent:#4ade80;--accent2:#22c55e;--danger:#f87171;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:16px 14px calc(40px + env(safe-area-inset-bottom))}
+h1{font-size:20px;margin:4px 0 14px;font-weight:700;letter-spacing:-.01em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.row{display:flex;gap:8px;align-items:center}
+input,button{font:inherit;color:inherit}
+input[type=text],input[type=datetime-local]{flex:1;min-width:0;background:#0c0e12;border:1px solid var(--line);
+  border-radius:10px;padding:11px 12px;outline:none}
+input:focus{border-color:var(--accent2)}
+button{background:#232833;border:1px solid var(--line);border-radius:10px;padding:11px 14px;cursor:pointer;white-space:nowrap}
+button.go{background:var(--accent2);border-color:var(--accent2);color:#04130a;font-weight:700}
+button.stop{background:var(--danger);border-color:var(--danger);color:#1a0505;font-weight:700}
+button.link{background:none;border:none;color:var(--mute);padding:6px 0}
+.running{margin-top:12px;display:none}
+.running.on{display:flex}
+.pulse{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 0 rgba(74,222,128,.6);animation:p 1.6s infinite}
+@keyframes p{70%{box-shadow:0 0 0 10px rgba(74,222,128,0)}100%{box-shadow:0 0 0 0 rgba(74,222,128,0)}}
+.runlabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.timer{font-variant-numeric:tabular-nums;font-weight:700}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chip{font-size:13px;padding:6px 10px;border-radius:999px;background:#0c0e12;border:1px solid var(--line)}
+.manual{display:none;margin-top:10px;gap:8px;flex-direction:column}
+.manual.on{display:flex}
+.manual label{font-size:12px;color:var(--mute)}
+.nav{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.nav .title{flex:1;font-weight:700}
+.crumbs{font-size:13px;color:var(--mute)}
+.crumbs span{color:var(--accent);cursor:pointer}
+/* month */
+.dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;font-size:11px;color:var(--mute);text-align:center;margin-bottom:4px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:4px;border-radius:10px;padding:2px;cursor:pointer}
+.week:active{background:#1e232c}
+.day{aspect-ratio:1/1;border-radius:9px;background:#0c0e12;border:1px solid var(--line);
+  display:flex;flex-direction:column;justify-content:space-between;padding:5px;font-size:12px;position:relative;min-width:0;overflow:hidden}
+.day.out{opacity:.25;pointer-events:none}
+.day.today{border-color:var(--accent2)}
+.day .hrs{font-size:10px;color:var(--mute);text-align:right;white-space:nowrap}
+.day .bar{height:4px;border-radius:2px;background:var(--accent2)}
+.hint{font-size:12px;color:var(--mute);margin-top:6px}
+/* week + day timelines */
+.tl{position:relative;display:grid;grid-template-columns:38px minmax(0,1fr);padding-top:8px}
+.hours{position:relative}
+.hours div{height:var(--h);font-size:10px;color:var(--mute);transform:translateY(-6px)}
+.cols{position:relative;display:grid;gap:3px}
+.col{position:relative;border-left:1px solid var(--line);
+  background:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px var(--h))}
+.colhead{display:grid;gap:3px;margin-left:38px;margin-bottom:6px}
+.colhead div{text-align:center;font-size:11px;color:var(--mute);cursor:pointer;padding:4px 0;border-radius:6px}
+.colhead div b{display:block;color:var(--text);font-size:14px}
+.colhead div.today b{color:var(--accent)}
+.blk{position:absolute;left:2px;right:2px;border-radius:5px;background:rgba(34,197,94,.85);color:#04130a;
+  font-size:10px;padding:1px 4px;overflow:hidden;line-height:1.2;min-height:3px}
+.blk.live{background:rgba(74,222,128,.55);outline:1px dashed var(--accent)}
+.daytl .blk{font-size:12px;padding:3px 6px;left:6px;right:6px}
+.list{margin-top:14px}
+.item{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.item .t{font-size:12px;color:var(--mute);width:118px;flex:none;font-variant-numeric:tabular-nums}
+.item .l{flex:1;min-width:0;word-break:break-word}
+.item .d{font-size:12px;color:var(--mute);flex:none}
+.item button{padding:4px 8px;font-size:12px;color:var(--danger);background:none;border:1px solid var(--line)}
+.empty{color:var(--mute);font-size:13px;padding:10px 0}
+.foot{font-size:12px;color:var(--mute);text-align:center;margin-top:8px}
+.scroller{max-height:62vh;overflow-y:auto;border-radius:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Activity Tracker</h1>
+
+  <div class="card">
+    <form id="startForm" class="row" autocomplete="off">
+      <input id="label" type="text" placeholder="What are you doing? (e.g. Work)" maxlength="80">
+      <button class="go" type="submit" id="startBtn">Start</button>
+    </form>
+    <div class="chips" id="chips"></div>
+    <div class="running row" id="running">
+      <div class="pulse"></div>
+      <div class="runlabel" id="runLabel"></div>
+      <div class="timer" id="timer">0:00:00</div>
+      <button class="stop" id="stopBtn">Stop</button>
+    </div>
+    <button class="link" id="toggleManual">+ Add a past entry</button>
+    <form class="manual" id="manual" autocomplete="off">
+      <input id="mLabel" type="text" placeholder="Activity" maxlength="80">
+      <label>Start</label><input id="mStart" type="datetime-local">
+      <label>End</label><input id="mEnd" type="datetime-local">
+      <button class="go" type="submit">Save entry</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="nav">
+      <button id="back" style="display:none">‹</button>
+      <div class="title" id="viewTitle"></div>
+    </div>
+    <div class="crumbs" id="crumbs"></div>
+    <div id="view"></div>
+  </div>
+
+  <div class="foot">Saved only in this browser on this device. Nothing is sent anywhere. Keeps the last 31 days.</div>
+</div>
+
+<script>
+(() => {
+  const KEY = 'activityTracker.v1';
+  const KEEP_DAYS = 31;
+  const DAY = 864e5;
+  const $ = id => document.getElementById(id);
+
+  // ---------- storage (localStorage only) ----------
+  function load(){
+    try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && Array.isArray(d.entries)) return d; } catch(e){}
+    return { entries: [], running: null };
+  }
+  let state = load();
+  function save(){ localStorage.setItem(KEY, JSON.stringify(state)); }
+  function prune(){
+    const cutoff = startOfDay(new Date()).getTime() - (KEEP_DAYS - 1) * DAY;
+    state.entries = state.entries.filter(e => e.end >= cutoff);
+    save();
+  }
+
+  // ---------- date helpers ----------
+  function startOfDay(d){ const x = new Date(d); x.setHours(0,0,0,0); return x; }
+  function addDays(d,n){ const x = new Date(d); x.setDate(x.getDate()+n); return x; }
+  function startOfWeek(d){ const x = startOfDay(d); return addDays(x, -x.getDay()); } // Sunday
+  function sameDay(a,b){ return startOfDay(a).getTime() === startOfDay(b).getTime(); }
+  const fmtTime = t => new Date(t).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+  const fmtDur = ms => { const m = Math.max(0, Math.round(ms/60000)); const h = Math.floor(m/60); return h ? `${h}h ${m%60}m` : `${m}m`; };
+  const fmtShort = ms => { const m = Math.round(ms/60000); const h = Math.floor(m/60); return h ? (m%60 ? `${h}h${m%60}` : `${h}h`) : `${m}m`; };
+  const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const toLocalInput = d => { const x = new Date(d.getTime() - d.getTimezoneOffset()*60000); return x.toISOString().slice(0,16); };
+
+  // all entries including the live one, clipped to a window
+  function entriesIn(from, to){
+    const all = state.entries.map(e => ({...e}));
+    if (state.running) all.push({ id:'live', label: state.running.label, start: state.running.start, end: Date.now(), live:true });
+    return all.filter(e => e.end > from && e.start < to)
+              .map(e => ({...e, s: Math.max(e.start, from), f: Math.min(e.end, to)}))
+              .sort((a,b) => a.start - b.start);
+  }
+  function msInDay(d){
+    const from = startOfDay(d).getTime();
+    return entriesIn(from, from + DAY).reduce((t,e) => t + (e.f - e.s), 0);
+  }
+
+  // ---------- tracking ----------
+  function renderRunning(){
+    const r = state.running;
+    $('running').classList.toggle('on', !!r);
+    $('startForm').style.display = r ? 'none' : 'flex';
+    $('chips').style.display = r ? 'none' : 'flex';
+    if (r){
+      $('runLabel').textContent = r.label;
+      const s = Math.floor((Date.now() - r.start)/1000);
+      $('timer').textContent = `${Math.floor(s/3600)}:${String(Math.floor(s/60)%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+    }
+  }
+  function renderChips(){
+    const seen = []; 
+    [...state.entries].sort((a,b)=>b.start-a.start).forEach(e => { if (!seen.includes(e.label) && seen.length < 5) seen.push(e.label); });
+    $('chips').innerHTML = seen.map(l => `<button type="button" class="chip" data-l="${esc(l)}">${esc(l)}</button>`).join('');
+  }
+  function start(label){
+    label = (label || '').trim() || 'Work';
+    state.running = { label, start: Date.now() };
+    save(); $('label').value = ''; refresh();
+  }
+  function stop(){
+    const r = state.running; if (!r) return;
+    const end = Date.now();
+    if (end - r.start >= 30000) state.entries.push({ id: String(end), label: r.label, start: r.start, end });
+    state.running = null; save(); refresh();
+  }
+  $('startForm').addEventListener('submit', e => { e.preventDefault(); start($('label').value); });
+  $('chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) start(b.dataset.l); });
+  $('stopBtn').addEventListener('click', stop);
+  $('toggleManual').addEventListener('click', () => {
+    const m = $('manual'); m.classList.toggle('on');
+    if (m.classList.contains('on')){
+      const now = new Date(); now.setSeconds(0,0);
+      $('mEnd').value = toLocalInput(now);
+      $('mStart').value = toLocalInput(new Date(now.getTime() - 3600e3));
+    }
+  });
+  $('manual').addEventListener('submit', e => {
+    e.preventDefault();
+    const label = $('mLabel').value.trim() || 'Work';
+    const s = new Date($('mStart').value).getTime(), f = new Date($('mEnd').value).getTime();
+    if (!s || !f || f <= s){ alert('End time needs to be after the start time.'); return; }
+    state.entries.push({ id: String(Date.now()), label, start: s, end: f });
+    save(); $('mLabel').value=''; $('manual').classList.remove('on'); refresh();
+  });
+
+  // ---------- views ----------
+  let view = { type:'month', date: new Date() };
+  function go(v){ view = v; renderView(); }
+  $('back').addEventListener('click', () => {
+    if (view.type === 'day') go({type:'week', date: view.date});
+    else if (view.type === 'week') go({type:'month', date: new Date()});
+  });
+
+  function renderView(){
+    $('back').style.display = view.type === 'month' ? 'none' : '';
+    if (view.type === 'month') renderMonth();
+    else if (view.type === 'week') renderWeek();
+    else renderDay();
+  }
+
+  function renderMonth(){
+    const today = startOfDay(new Date());
+    const first = addDays(today, -(KEEP_DAYS - 1));
+    $('viewTitle').textContent = 'Last 30 days';
+    $('crumbs').innerHTML = '';
+    let html = '<div class="dow">' + ['S','M','T','W','T','F','S'].map(d=>`<div>${d}</div>`).join('') + '</div>';
+    let wk = startOfWeek(first);
+    const maxMs = 10 * 3600e3;
+    while (wk <= today){
+      html += `<div class="week" data-w="${wk.getTime()}">`;
+      for (let i=0;i<7;i++){
+        const d = addDays(wk,i);
+        const out = d < first || d > today;
+        const ms = out ? 0 : msInDay(d);
+        const pct = Math.min(100, ms/maxMs*100);
+        html += `<div class="day${out?' out':''}${sameDay(d,today)?' today':''}">
+          <div>${d.getDate()}</div>
+          <div>${ms ? `<div class="hrs">${fmtShort(ms)}</div><div class="bar" style="width:${Math.max(12,pct)}%"></div>` : ''}</div>
+        </div>`;
+      }
+      html += '</div>';
+      wk = addDays(wk,7);
+    }
+    html += '<div class="hint">Tap a week to open it.</div>';
+    $('view').innerHTML = html;
+    $('view').querySelectorAll('.week').forEach(w => w.addEventListener('click', () => go({type:'week', date: new Date(+w.dataset.w)})));
+  }
+
+  function timelineHours(h){
+    let s = '';
+    for (let i=0;i<24;i++){ const t = new Date(2000,0,1,i); s += `<div>${i===0?'':t.toLocaleTimeString([], {hour:'numeric'}).replace(':00','')}</div>`; }
+    return s;
+  }
+
+  function blocksFor(dayStart, H, showLabel){
+    return entriesIn(dayStart, dayStart + DAY).map(e => {
+      const top = (e.s - dayStart)/3600e3 * H;
+      const h = Math.max(3, (e.f - e.s)/3600e3 * H);
+      const txt = showLabel || h >= 14 ? `${esc(e.label)}${showLabel && h >= 28 ? `<br>${fmtTime(e.start)}–${e.live?'now':fmtTime(e.end)}` : ''}` : '';
+      return `<div class="blk${e.live?' live':''}" style="top:${top}px;height:${h}px" title="${esc(e.label)}">${txt}</div>`;
+    }).join('');
+  }
+
+  function scrollToFirst(H, from, to){
+    const sc = $('view').querySelector('.scroller'); if (!sc) return;
+    const es = entriesIn(from, to);
+    let hour = 8;
+    if (es.length) hour = Math.max(0, Math.min(...es.map(e => new Date(e.s).getHours())) - 1);
+    sc.scrollTop = hour * H;
+  }
+
+  function renderWeek(){
+    const ws = startOfWeek(view.date);
+    const we = addDays(ws, 6);
+    const today = startOfDay(new Date());
+    const oldest = addDays(today, -(KEEP_DAYS - 1));
+    $('viewTitle').textContent = `${ws.toLocaleDateString([], {month:'short', day:'numeric'})} – ${we.toLocaleDateString([], {month:'short', day:'numeric'})}`;
+    $('crumbs').innerHTML = `<span data-c="month">30 days</span> › Week`;
+    const H = 26;
+    let total = 0;
+    let head = '', cols = '';
+    for (let i=0;i<7;i++){
+      const d = addDays(ws,i), ds = d.getTime();
+      const inRange = d >= oldest && d <= today;
+      total += inRange ? msInDay(d) : 0;
+      head += `<div data-d="${ds}" class="${sameDay(d,today)?'today':''}" style="${inRange?'':'opacity:.3;pointer-events:none'}">${d.toLocaleDateString([], {weekday:'short'})}<b>${d.getDate()}</b></div>`;
+      cols += `<div class="col" data-d="${ds}" style="height:${24*H}px">${inRange ? blocksFor(ds, H, false) : ''}</div>`;
+    }
+    $('view').innerHTML = `
+      <div class="colhead" style="grid-template-columns:repeat(7,1fr)">${head}</div>
+      <div class="scroller"><div class="tl" style="--h:${H}px">
+        <div class="hours">${timelineHours()}</div>
+        <div class="cols" style="grid-template-columns:repeat(7,1fr)">${cols}</div>
+      </div></div>
+      <div class="hint">Week total ${fmtDur(total)}. Tap a day to open it.</div>`;
+    $('view').querySelectorAll('[data-d]').forEach(el => el.addEventListener('click', () => go({type:'day', date: new Date(+el.dataset.d)})));
+    bindCrumbs();
+    scrollToFirst(H, ws.getTime(), ws.getTime() + 7*DAY);
+  }
+
+  function renderDay(){
+    const ds = startOfDay(view.date).getTime();
+    $('viewTitle').textContent = new Date(ds).toLocaleDateString([], {weekday:'long', month:'long', day:'numeric'});
+    $('crumbs').innerHTML = `<span data-c="month">30 days</span> › <span data-c="week">Week</span> › Day`;
+    const H = 44;
+    const es = entriesIn(ds, ds + DAY);
+    const total = es.reduce((t,e)=>t+(e.f-e.s),0);
+    const list = es.length ? es.map(e => `
+      <div class="item">
+        <div class="t">${fmtTime(e.start)} – ${e.live?'now':fmtTime(e.end)}</div>
+        <div class="l">${esc(e.label)}</div>
+        <div class="d">${fmtDur(e.end - e.start)}</div>
+        ${e.live ? '' : `<button data-del="${e.id}">✕</button>`}
+      </div>`).join('') : '<div class="empty">Nothing tracked this day.</div>';
+    $('view').innerHTML = `
+      <div class="scroller"><div class="tl daytl" style="--h:${H}px">
+        <div class="hours">${timelineHours()}</div>
+        <div class="cols" style="grid-template-columns:1fr"><div class="col" style="height:${24*H}px">${blocksFor(ds, H, true)}</div></div>
+      </div></div>
+      <div class="list"><div class="hint" style="margin-bottom:6px">Total ${fmtDur(total)}</div>${list}</div>`;
+    $('view').querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
+      if (!confirm('Delete this entry?')) return;
+      state.entries = state.entries.filter(e => e.id !== b.dataset.del); save(); refresh();
+    }));
+    bindCrumbs();
+    scrollToFirst(H, ds, ds + DAY);
+  }
+
+  function bindCrumbs(){
+    $('crumbs').querySelectorAll('[data-c]').forEach(s => s.addEventListener('click', () => {
+      if (s.dataset.c === 'month') go({type:'month', date:new Date()});
+      else go({type:'week', date: view.date});
+    }));
+  }
+
+  function refresh(){ renderRunning(); renderChips(); renderView(); }
+
+  // keep the live timer ticking; redraw views once a minute while running
+  let lastMin = -1;
+  setInterval(() => {
+    renderRunning();
+    const m = new Date().getMinutes();
+    if (state.running && m !== lastMin){ lastMin = m; const sc = $('view').querySelector('.scroller'); const top = sc ? sc.scrollTop : 0; renderView(); const sc2 = $('view').querySelector('.scroller'); if (sc2) sc2.scrollTop = top; }
+  }, 1000);
+  window.addEventListener('storage', e => { if (e.key === KEY){ state = load(); refresh(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden){ prune(); refresh(); } });
+
+  prune();
+  refresh();
+})();
+</script>
+</body>
+</html>
