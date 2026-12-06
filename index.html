@@ -78,6 +78,18 @@ button.link{background:none;border:none;color:var(--mute);padding:6px 0}
 .empty{color:var(--mute);font-size:13px;padding:10px 0}
 .foot{font-size:12px;color:var(--mute);text-align:center;margin-top:8px}
 .scroller{max-height:62vh;overflow-y:auto;border-radius:8px}
+.daytl .blk{cursor:pointer}
+.item{cursor:pointer}
+.item .chev{color:var(--mute);flex:none}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:20}
+.sheet.on{display:flex}
+.sheet .panel{background:var(--card);border:1px solid var(--line);border-radius:16px 16px 0 0;width:100%;max-width:720px;
+  padding:16px 14px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+.sheet h2{font-size:17px;margin:0 0 4px}
+.sheet label{font-size:12px;color:var(--mute)}
+.sheet .btns{display:flex;gap:8px;margin-top:8px}
+.sheet .btns button{flex:1}
+button.del{background:none;border-color:var(--danger);color:var(--danger)}
 </style>
 </head>
 <body>
@@ -112,6 +124,20 @@ button.link{background:none;border:none;color:var(--mute);padding:6px 0}
     </div>
     <div class="crumbs" id="crumbs"></div>
     <div id="view"></div>
+  </div>
+
+  <div class="sheet" id="sheet">
+    <form class="panel" id="editForm" autocomplete="off">
+      <h2 id="editTitle">Edit entry</h2>
+      <label>Activity</label><input id="eLabel" type="text" maxlength="80">
+      <label>Start</label><input id="eStart" type="datetime-local">
+      <div id="eEndWrap" style="display:flex;flex-direction:column;gap:8px"><label>End</label><input id="eEnd" type="datetime-local"></div>
+      <div class="btns">
+        <button type="button" class="del" id="eDel">Delete</button>
+        <button type="button" id="eCancel">Cancel</button>
+        <button type="submit" class="go">Save</button>
+      </div>
+    </form>
   </div>
 
   <div class="foot">Saved only in this browser on this device. Nothing is sent anywhere. Keeps the last 31 days.</div>
@@ -263,7 +289,7 @@ button.link{background:none;border:none;color:var(--mute);padding:6px 0}
       const top = (e.s - dayStart)/3600e3 * H;
       const h = Math.max(3, (e.f - e.s)/3600e3 * H);
       const txt = showLabel || h >= 14 ? `${esc(e.label)}${showLabel && h >= 28 ? `<br>${fmtTime(e.start)}–${e.live?'now':fmtTime(e.end)}` : ''}` : '';
-      return `<div class="blk${e.live?' live':''}" style="top:${top}px;height:${h}px" title="${esc(e.label)}">${txt}</div>`;
+      return `<div class="blk${e.live?' live':''}" data-id="${e.id}" style="top:${top}px;height:${h}px" title="${esc(e.label)}">${txt}</div>`;
     }).join('');
   }
 
@@ -312,11 +338,11 @@ button.link{background:none;border:none;color:var(--mute);padding:6px 0}
     const es = entriesIn(ds, ds + DAY);
     const total = es.reduce((t,e)=>t+(e.f-e.s),0);
     const list = es.length ? es.map(e => `
-      <div class="item">
+      <div class="item" data-id="${e.id}">
         <div class="t">${fmtTime(e.start)} – ${e.live?'now':fmtTime(e.end)}</div>
         <div class="l">${esc(e.label)}</div>
         <div class="d">${fmtDur(e.end - e.start)}</div>
-        ${e.live ? '' : `<button data-del="${e.id}">✕</button>`}
+        <div class="chev">›</div>
       </div>`).join('') : '<div class="empty">Nothing tracked this day.</div>';
     $('view').innerHTML = `
       <div class="scroller"><div class="tl daytl" style="--h:${H}px">
@@ -324,13 +350,52 @@ button.link{background:none;border:none;color:var(--mute);padding:6px 0}
         <div class="cols" style="grid-template-columns:1fr"><div class="col" style="height:${24*H}px">${blocksFor(ds, H, true)}</div></div>
       </div></div>
       <div class="list"><div class="hint" style="margin-bottom:6px">Total ${fmtDur(total)}</div>${list}</div>`;
-    $('view').querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
-      if (!confirm('Delete this entry?')) return;
-      state.entries = state.entries.filter(e => e.id !== b.dataset.del); save(); refresh();
-    }));
+    $('view').querySelectorAll('.daytl .blk, .item').forEach(el => el.addEventListener('click', () => openEdit(el.dataset.id)));
     bindCrumbs();
     scrollToFirst(H, ds, ds + DAY);
   }
+
+
+  // ---------- edit / delete ----------
+  let editing = null;
+  function openEdit(id){
+    const live = id === 'live';
+    const e = live ? state.running : state.entries.find(x => x.id === id);
+    if (!e) return;
+    editing = id;
+    $('editTitle').textContent = live ? 'Edit running activity' : 'Edit entry';
+    $('eLabel').value = e.label;
+    $('eStart').value = toLocalInput(new Date(e.start));
+    $('eEndWrap').style.display = live ? 'none' : 'flex';
+    if (!live) $('eEnd').value = toLocalInput(new Date(e.end));
+    $('sheet').classList.add('on');
+  }
+  function closeEdit(){ editing = null; $('sheet').classList.remove('on'); }
+  $('eCancel').addEventListener('click', closeEdit);
+  $('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeEdit(); });
+  $('eDel').addEventListener('click', () => {
+    if (!editing || !confirm('Delete this entry?')) return;
+    if (editing === 'live') state.running = null;
+    else state.entries = state.entries.filter(x => x.id !== editing);
+    save(); closeEdit(); refresh();
+  });
+  $('editForm').addEventListener('submit', ev => {
+    ev.preventDefault();
+    if (!editing) return;
+    const label = $('eLabel').value.trim() || 'Work';
+    const s = new Date($('eStart').value).getTime();
+    if (!s){ alert('Pick a start time.'); return; }
+    if (editing === 'live'){
+      if (s > Date.now()){ alert('Start time can\'t be in the future.'); return; }
+      state.running = { label, start: s };
+    } else {
+      const f = new Date($('eEnd').value).getTime();
+      if (!f || f <= s){ alert('End time needs to be after the start time.'); return; }
+      const e = state.entries.find(x => x.id === editing);
+      Object.assign(e, { label, start: s, end: f });
+    }
+    save(); closeEdit(); refresh();
+  });
 
   function bindCrumbs(){
     $('crumbs').querySelectorAll('[data-c]').forEach(s => s.addEventListener('click', () => {
