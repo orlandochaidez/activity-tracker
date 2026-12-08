@@ -89,6 +89,19 @@ button.link{background:none;border:none;color:var(--mute);padding:6px 0}
 .sheet label{font-size:12px;color:var(--mute)}
 .sheet .btns{display:flex;gap:8px;margin-top:8px}
 .sheet .btns button{flex:1}
+button.l-link{background:none;border:none;padding:0;color:var(--accent);text-align:left;font:inherit;text-decoration:underline;text-decoration-color:rgba(74,222,128,.35);text-underline-offset:3px;cursor:pointer;word-break:break-word}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:2px 0 4px}
+.stat{background:#0c0e12;border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}
+.stat b{display:block;font-size:16px;font-variant-numeric:tabular-nums}
+.stat span{font-size:11px;color:var(--mute)}
+.sub{font-size:12px;color:var(--mute)}
+.acts{margin-top:14px}
+.acts h3{font-size:13px;color:var(--mute);font-weight:600;margin:0 0 4px}
+.act{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line);cursor:pointer}
+.act .n{flex:1;min-width:0;color:var(--accent);word-break:break-word}
+.act .m{font-variant-numeric:tabular-nums;font-size:13px}
+.act .pb{width:70px;height:5px;border-radius:3px;background:#0c0e12;overflow:hidden;flex:none}
+.act .pb i{display:block;height:100%;background:var(--accent2)}
 button.del{background:none;border-color:var(--danger);color:var(--danger)}
 </style>
 </head>
@@ -129,6 +142,7 @@ button.del{background:none;border-color:var(--danger);color:var(--danger)}
   <div class="sheet" id="sheet">
     <form class="panel" id="editForm" autocomplete="off">
       <h2 id="editTitle">Edit entry</h2>
+      <div id="eStats"></div>
       <label>Activity</label><input id="eLabel" type="text" maxlength="80">
       <label>Start</label><input id="eStart" type="datetime-local">
       <div id="eEndWrap" style="display:flex;flex-direction:column;gap:8px"><label>End</label><input id="eEnd" type="datetime-local"></div>
@@ -138,6 +152,14 @@ button.del{background:none;border-color:var(--danger);color:var(--danger)}
         <button type="submit" class="go">Save</button>
       </div>
     </form>
+  </div>
+
+  <div class="sheet" id="statSheet">
+    <div class="panel">
+      <h2 id="sTitle"></h2>
+      <div id="sBody"></div>
+      <div class="btns"><button type="button" id="sClose">Close</button></div>
+    </div>
   </div>
 
   <div class="foot">Saved only in this browser on this device. Nothing is sent anywhere. Keeps the last 31 days.</div>
@@ -274,7 +296,9 @@ button.del{background:none;border-color:var(--danger);color:var(--danger)}
       wk = addDays(wk,7);
     }
     html += '<div class="hint">Tap a week to open it.</div>';
+    html += actsHtml(first.getTime(), today.getTime() + DAY, 'Last 30 days by activity');
     $('view').innerHTML = html;
+    bindActs(new Date());
     $('view').querySelectorAll('.week').forEach(w => w.addEventListener('click', () => go({type:'week', date: new Date(+w.dataset.w)})));
   }
 
@@ -324,7 +348,9 @@ button.del{background:none;border-color:var(--danger);color:var(--danger)}
         <div class="hours">${timelineHours()}</div>
         <div class="cols" style="grid-template-columns:repeat(7,1fr)">${cols}</div>
       </div></div>
-      <div class="hint">Week total ${fmtDur(total)}. Tap a day to open it.</div>`;
+      <div class="hint">Week total ${fmtDur(total)}. Tap a day to open it.</div>
+      ${actsHtml(ws.getTime(), ws.getTime() + 7*DAY, 'This week by activity')}`;
+    bindActs(view.date.getTime() > Date.now() ? new Date() : (startOfWeek(new Date()).getTime() === ws.getTime() ? new Date() : we));
     $('view').querySelectorAll('[data-d]').forEach(el => el.addEventListener('click', () => go({type:'day', date: new Date(+el.dataset.d)})));
     bindCrumbs();
     scrollToFirst(H, ws.getTime(), ws.getTime() + 7*DAY);
@@ -340,7 +366,7 @@ button.del{background:none;border-color:var(--danger);color:var(--danger)}
     const list = es.length ? es.map(e => `
       <div class="item" data-id="${e.id}">
         <div class="t">${fmtTime(e.start)} – ${e.live?'now':fmtTime(e.end)}</div>
-        <div class="l">${esc(e.label)}</div>
+        <div class="l"><button type="button" class="l-link" data-act="${esc(e.label)}">${esc(e.label)}</button></div>
         <div class="d">${fmtDur(e.end - e.start)}</div>
         <div class="chev">›</div>
       </div>`).join('') : '<div class="empty">Nothing tracked this day.</div>';
@@ -349,12 +375,75 @@ button.del{background:none;border-color:var(--danger);color:var(--danger)}
         <div class="hours">${timelineHours()}</div>
         <div class="cols" style="grid-template-columns:1fr"><div class="col" style="height:${24*H}px">${blocksFor(ds, H, true)}</div></div>
       </div></div>
-      <div class="list"><div class="hint" style="margin-bottom:6px">Total ${fmtDur(total)}</div>${list}</div>`;
+      <div class="list"><div class="hint" style="margin-bottom:6px">Total ${fmtDur(total)}. Tap a name for its totals, or a row to edit.</div>${list}</div>
+      ${actsHtml(ds, ds + DAY, 'This day by activity')}`;
     $('view').querySelectorAll('.daytl .blk, .item').forEach(el => el.addEventListener('click', () => openEdit(el.dataset.id)));
+    bindActs(new Date(ds));
     bindCrumbs();
     scrollToFirst(H, ds, ds + DAY);
   }
 
+
+  // ---------- per-activity totals ----------
+  const norm = l => (l || '').trim().toLowerCase();
+  function totalFor(label, from, to){
+    const k = norm(label);
+    const es = entriesIn(from, to).filter(e => norm(e.label) === k);
+    return { ms: es.reduce((t,e) => t + (e.f - e.s), 0), n: es.length };
+  }
+  function statsFor(label, ref){
+    const ds = startOfDay(ref).getTime();
+    const ws = startOfWeek(ref).getTime();
+    const today = startOfDay(new Date());
+    const ms = addDays(today, -(KEEP_DAYS - 1)).getTime();
+    const end = today.getTime() + DAY;
+    const day = totalFor(label, ds, ds + DAY), week = totalFor(label, ws, ws + 7*DAY), month = totalFor(label, ms, end);
+    let activeDays = 0;
+    for (let i=0;i<KEEP_DAYS;i++){ const d = ms + i*DAY; if (totalFor(label, d, d + DAY).ms) activeDays++; }
+    return { day, week, month, activeDays };
+  }
+  function statsHtml(label, ref){
+    const st = statsFor(label, ref);
+    const dLbl = sameDay(ref, new Date()) ? 'Today' : new Date(ref).toLocaleDateString([], {month:'short', day:'numeric'});
+    const wLbl = startOfWeek(ref).getTime() === startOfWeek(new Date()).getTime() ? 'This week' : 'That week';
+    return `<div class="stats">
+      <div class="stat"><b>${fmtDur(st.day.ms)}</b><span>${dLbl}</span></div>
+      <div class="stat"><b>${fmtDur(st.week.ms)}</b><span>${wLbl}</span></div>
+      <div class="stat"><b>${fmtDur(st.month.ms)}</b><span>Last 30 days</span></div>
+    </div>
+    <div class="sub">${st.month.n} session${st.month.n===1?'':'s'} on ${st.activeDays} day${st.activeDays===1?'':'s'} in the last 30 days${st.activeDays ? `, about ${fmtDur(st.month.ms / st.activeDays)} a day when you did it` : ''}.</div>`;
+  }
+  function openStats(label, ref){
+    $('sTitle').textContent = label;
+    $('sBody').innerHTML = statsHtml(label, ref);
+    $('statSheet').classList.add('on');
+  }
+  $('sClose').addEventListener('click', () => $('statSheet').classList.remove('on'));
+  $('statSheet').addEventListener('click', e => { if (e.target.id === 'statSheet') $('statSheet').classList.remove('on'); });
+
+  // "By activity" breakdown for a time window
+  function actsHtml(from, to, title){
+    const map = new Map();
+    entriesIn(from, to).forEach(e => {
+      const k = norm(e.label);
+      const cur = map.get(k) || { label: e.label.trim(), ms: 0 };
+      cur.ms += e.f - e.s; map.set(k, cur);
+    });
+    const rows = [...map.values()].sort((a,b) => b.ms - a.ms);
+    if (!rows.length) return '';
+    const max = rows[0].ms;
+    return `<div class="acts"><h3>${title}</h3>` + rows.map(a => `
+      <div class="act" data-act="${esc(a.label)}">
+        <div class="n">${esc(a.label)}</div>
+        <div class="pb"><i style="width:${Math.max(4, a.ms/max*100)}%"></i></div>
+        <div class="m">${fmtDur(a.ms)}</div>
+      </div>`).join('') + '</div>';
+  }
+  function bindActs(ref){
+    $('view').querySelectorAll('[data-act]').forEach(el => el.addEventListener('click', ev => {
+      ev.stopPropagation(); openStats(el.dataset.act, ref);
+    }));
+  }
 
   // ---------- edit / delete ----------
   let editing = null;
@@ -364,6 +453,7 @@ button.del{background:none;border-color:var(--danger);color:var(--danger)}
     if (!e) return;
     editing = id;
     $('editTitle').textContent = live ? 'Edit running activity' : 'Edit entry';
+    $('eStats').innerHTML = statsHtml(e.label, new Date(e.start));
     $('eLabel').value = e.label;
     $('eStart').value = toLocalInput(new Date(e.start));
     $('eEndWrap').style.display = live ? 'none' : 'flex';
